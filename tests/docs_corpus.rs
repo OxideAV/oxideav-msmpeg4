@@ -1,3 +1,6 @@
+//! Run with `cargo test --test docs_corpus -- --ignored` after staging
+//! the separate `docs/video/msmpeg4-fixtures` corpus. Missing inputs fail the run.
+//!
 //! Integration tests against the docs/video/msmpeg4-fixtures/ corpus.
 //!
 //! Each fixture under `../../docs/video/msmpeg4-fixtures/<name>/` carries
@@ -7,49 +10,11 @@
 //! registry) and reports per-fixture pixel-match + per-plane PSNR vs
 //! the reference YUV.
 //!
-//! # Tier classification
-//!
-//! * [`Tier::BitExact`] — must round-trip exactly. Failure = CI red.
-//! * [`Tier::ReportOnly`] — currently divergent; logged but not asserted.
-//! * [`Tier::Ignored`] — disabled (e.g. selector for a still-OPEN
-//!   table-binding question).
-//!
-//! Every fixture is wired as `ReportOnly`. The `desc+0x1c / +0x20`
-//! (`pri_A` / `pri_B` pointer) binding that round 31 flagged as the
-//! blocker is **no longer open**: `spec/14` §6 item 1 closed it — the
-//! binding is static, written once at decoder construction by
-//! `mb_mv_struct_init`, and the per-frame G-family selection
-//! (`spec/14` §3.1) is fully specified (chroma ∈ {G2,G0,G4},
-//! luma ∈ {G3,G1,G5} from the picture-layer unary selectors). Our
-//! header parser reads those selectors correctly — on the DIV3 fixture
-//! it recovers exactly the trace-summary field values in `notes.md`
-//! (I, q=8, `ac_luma_sel`=2 → G5, `dc_size_sel`=1, `mv_table_sel`=0).
-//!
-//! The residual real-content blocker is the **v3 joint 128-entry
-//! MCBPCY table** (`region_05eac8`, `[esi+0xae8]` per `spec/99` §3.1).
-//! Its `tables/region_05eac8.csv` is still the round-24 extraction
-//! whose `.meta` carries `verdict: suspect` (impossible `bit_length`
-//! values in the thousands); the crate builds this alphabet by
-//! canonical reconstruction (README "What's still open" §1), so 32/128
-//! entries are non-conformant wire codes. On these fixtures the v3
-//! I-frame decode progresses ~3 MB rows (≈33–34 of 99 MBs on the
-//! 176×144 DIV3 fixture) and then desyncs with "no matching codeword",
-//! consistent with a subtly-wrong MCBPCY alphabet feeding spurious
-//! CBPY/AC into the block loop. Closing this needs an Extractor-07-style
-//! re-extraction of `region_05eac8` carrying the real MSB-first wire
-//! codes (`region_05eac8_mcbpcy.csv`, Kraft 1.0) — a docs gap, not an
-//! Implementer fix. The corpus is the input the next round will use to
-//! verify that re-extraction once it lands.
-//!
-//! # Known caveat
-//!
-//! Per `project_msmpeg4_ffmpeg_fixture_bug.md` the FFmpeg encoder used
-//! to produce `input.avi` may emit non-standard streams (testsrc-176×144
-//! DIV3 fixtures specifically overflow scan_pos in our spec/13-correct
-//! kernel). When we don't match the corpus, *it may be ours that's
-//! correct per Microsoft spec*. Each per-fixture report distinguishes
-//! "decoder error" from "decoded but doesn't match" so the human can
-//! triage which side has the bug.
+//! The tiny I-frame and six FOURCC variants must match byte for byte.
+//! The remaining clips have per-plane PSNR regression thresholds in dB,
+//! set a few dB below the observed aggregate results. These fixtures
+//! measure agreement with a specific reference decode. They cannot
+//! independently establish conformance to the Microsoft specification.
 //!
 //! # Workspace policy
 //!
@@ -162,7 +127,8 @@ impl PlaneDiff {
 
 fn diff_plane(ours: &[u8], reference: &[u8]) -> PlaneDiff {
     let mut d = PlaneDiff::default();
-    let n = ours.len().min(reference.len());
+    assert_eq!(ours.len(), reference.len(), "plane size");
+    let n = ours.len();
     d.total_pixels = n;
     for i in 0..n {
         let a = ours[i] as i32;
@@ -182,10 +148,11 @@ fn diff_plane(ours: &[u8], reference: &[u8]) -> PlaneDiff {
 #[derive(Clone, Copy, Debug)]
 enum Tier {
     /// Must decode bit-exactly. Test fails on any divergence.
-    #[allow(dead_code)]
     BitExact,
-    /// Decode is permitted to diverge; we log the deltas.
-    ReportOnly,
+    MinPsnr {
+        y: f64,
+        uv: f64,
+    },
 }
 
 struct CorpusCase {
@@ -196,49 +163,25 @@ struct CorpusCase {
     tier: Tier,
 }
 
-/// Per-frame outcome:
-struct FrameOutcome {
-    /// Plane Y / U / V deltas.  None if decode errored before producing
-    /// a frame (the err string is recorded separately).
-    diff: Option<(PlaneDiff, PlaneDiff, PlaneDiff)>,
-    err: Option<String>,
-}
+type FrameDiff = (PlaneDiff, PlaneDiff, PlaneDiff);
 
-/// Decode one fixture through the registry-driven decoder; return per-
-/// frame outcomes.
-fn decode_fixture(case: &CorpusCase) -> Option<Vec<FrameOutcome>> {
+fn decode_fixture(case: &CorpusCase) -> Vec<FrameDiff> {
     let dir = fixture_dir(case.name);
     let avi_path = dir.join("input.avi");
     let yuv_path = dir.join("expected.yuv");
-    let avi = match fs::read(&avi_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {}: missing {} ({e})", case.name, avi_path.display());
-            return None;
-        }
-    };
-    let yuv_ref = match fs::read(&yuv_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {}: missing {} ({e})", case.name, yuv_path.display());
-            return None;
-        }
-    };
+    let avi = fs::read(&avi_path).unwrap_or_else(|e| panic!("{}: {e}", avi_path.display()));
+    let yuv_ref = fs::read(&yuv_path).unwrap_or_else(|e| panic!("{}: {e}", yuv_path.display()));
     let chunks = all_video_chunks(&avi);
-    if chunks.is_empty() {
-        eprintln!("skip {}: AVI has no 00dc chunks", case.name);
-        return None;
-    }
+    assert_eq!(
+        chunks.len(),
+        case.n_frames,
+        "{}: AVI frame count",
+        case.name
+    );
 
     let fourcc = fourcc_from_avi(&avi);
     let cls = oxideav_msmpeg4::classify(&chunks[0], Some(&fourcc));
-    let cid_str = match cls.codec_id() {
-        Some(id) => id,
-        None => {
-            eprintln!("skip {}: classify returned Unknown", case.name);
-            return None;
-        }
-    };
+    let cid_str = cls.codec_id().expect("unknown fixture codec");
 
     // Build a registry, register our decoders, resolve via tag, and
     // construct an actual decoder instance.
@@ -250,24 +193,17 @@ fn decode_fixture(case: &CorpusCase) -> Option<Vec<FrameOutcome>> {
     let tag = CodecTag::fourcc(&fourcc);
     let ctx = ProbeContext::new(&tag).packet(&chunks[0]);
     let resolved = CodecResolver::resolve_tag(&reg, &ctx);
-    let resolved_id = resolved.as_ref().map(|c| c.as_str().to_string());
-    if resolved_id.as_deref() != Some(cid_str) {
-        eprintln!(
-            "warn {}: registry resolved {:?} as {:?} but classify picked {cid_str}",
-            case.name, fourcc, resolved
-        );
-    }
+    assert_eq!(
+        resolved.as_ref().map(|c| c.as_str()),
+        Some(cid_str),
+        "{}: registry and classify disagree",
+        case.name
+    );
 
     let mut params = CodecParameters::video(CodecId::new(cid_str));
     params.width = Some(case.width as u32);
     params.height = Some(case.height as u32);
-    let mut dec: Box<dyn Decoder> = match reg.first_decoder(&params) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("skip {}: make_decoder failed: {e:?}", case.name);
-            return None;
-        }
-    };
+    let mut dec: Box<dyn Decoder> = reg.first_decoder(&params).expect("make_decoder");
 
     let y_size = case.width * case.height;
     let cw = case.width / 2;
@@ -276,130 +212,82 @@ fn decode_fixture(case: &CorpusCase) -> Option<Vec<FrameOutcome>> {
     let frame_size = y_size + 2 * uv_size;
 
     let expected_total = case.n_frames * frame_size;
-    if yuv_ref.len() != expected_total {
-        eprintln!(
-            "warn {}: expected.yuv size {} != {} (frames {} * frame_size {})",
-            case.name,
-            yuv_ref.len(),
-            expected_total,
-            case.n_frames,
-            frame_size
-        );
-    }
-
-    let mut outcomes: Vec<FrameOutcome> = Vec::with_capacity(case.n_frames);
-    let mut visible_idx = 0usize;
+    assert_eq!(
+        yuv_ref.len(),
+        expected_total,
+        "{}: expected.yuv size",
+        case.name
+    );
+    let mut outcomes = Vec::with_capacity(case.n_frames);
 
     for (pkt_idx, frame_bytes) in chunks.iter().enumerate() {
         let mut pkt = Packet::new(0, TimeBase::new(1, 1000), frame_bytes.clone());
         pkt.pts = Some(pkt_idx as i64);
-        let send_res = dec.send_packet(&pkt);
-        if let Err(e) = send_res {
-            outcomes.push(FrameOutcome {
-                diff: None,
-                err: Some(format!("packet {pkt_idx}: send_packet: {e}")),
-            });
-            continue;
-        }
+        dec.send_packet(&pkt)
+            .unwrap_or_else(|e| panic!("packet {pkt_idx}: {e}"));
         loop {
             match dec.receive_frame() {
                 Ok(Frame::Video(vf)) => {
-                    if visible_idx >= case.n_frames
-                        || frame_size * (visible_idx + 1) > yuv_ref.len()
-                    {
-                        // More visible frames than reference — record but skip diff.
-                        outcomes.push(FrameOutcome {
-                            diff: None,
-                            err: Some(format!("visible {visible_idx}: out of reference range")),
-                        });
-                        visible_idx += 1;
-                        continue;
-                    }
+                    let visible_idx = outcomes.len();
+                    assert!(visible_idx < case.n_frames, "extra frame {visible_idx}");
                     let off = visible_idx * frame_size;
                     let ref_y = &yuv_ref[off..off + y_size];
                     let ref_u = &yuv_ref[off + y_size..off + y_size + uv_size];
                     let ref_v = &yuv_ref[off + y_size + uv_size..off + frame_size];
-                    if vf.planes.len() < 3 {
-                        outcomes.push(FrameOutcome {
-                            diff: None,
-                            err: Some(format!(
-                                "visible {visible_idx}: decoder produced {} planes",
-                                vf.planes.len()
-                            )),
-                        });
-                        visible_idx += 1;
-                        continue;
-                    }
+                    assert_eq!(vf.planes.len(), 3, "frame {visible_idx}: plane count");
                     let dy = diff_plane(&vf.planes[0].data, ref_y);
                     let du = diff_plane(&vf.planes[1].data, ref_u);
                     let dv = diff_plane(&vf.planes[2].data, ref_v);
-                    outcomes.push(FrameOutcome {
-                        diff: Some((dy, du, dv)),
-                        err: None,
-                    });
-                    visible_idx += 1;
+                    outcomes.push((dy, du, dv));
                 }
-                Ok(_) => continue,
+                Ok(_) => panic!("{}: expected video", case.name),
                 Err(oxideav_core::Error::NeedMore) => break,
-                Err(e) => {
-                    outcomes.push(FrameOutcome {
-                        diff: None,
-                        err: Some(format!("visible {visible_idx}: receive_frame: {e}")),
-                    });
-                    break;
-                }
+                Err(e) => panic!("packet {pkt_idx}: receive_frame: {e}"),
             }
         }
     }
 
-    Some(outcomes)
+    assert_eq!(
+        outcomes.len(),
+        case.n_frames,
+        "{}: decoded frame count",
+        case.name
+    );
+    outcomes
 }
 
 fn evaluate(case: &CorpusCase) {
-    let outcomes = match decode_fixture(case) {
-        Some(o) => o,
-        None => return,
-    };
+    let outcomes = decode_fixture(case);
 
     let mut agg_y = PlaneDiff::default();
     let mut agg_u = PlaneDiff::default();
     let mut agg_v = PlaneDiff::default();
-    let mut errors: Vec<String> = Vec::new();
-    let mut decoded_frames = 0usize;
-
-    for (i, o) in outcomes.iter().enumerate() {
-        if let Some(err) = &o.err {
-            eprintln!("  frame {i}: ERROR {err}");
-            errors.push(format!("frame {i}: {err}"));
-        }
-        if let Some((dy, du, dv)) = &o.diff {
-            decoded_frames += 1;
-            let psnr_y = dy.psnr_db();
-            let psnr_u = du.psnr_db();
-            let psnr_v = dv.psnr_db();
-            eprintln!(
-                "  frame {i}: Y match {:.2}% / PSNR {:.2} dB (max diff {}); \
+    for (i, (dy, du, dv)) in outcomes.iter().enumerate() {
+        let psnr_y = dy.psnr_db();
+        let psnr_u = du.psnr_db();
+        let psnr_v = dv.psnr_db();
+        eprintln!(
+            "  frame {i}: Y match {:.2}% / PSNR {:.2} dB (max diff {}); \
                  U match {:.2}% / PSNR {:.2} dB; V match {:.2}% / PSNR {:.2} dB",
-                dy.match_pct(),
-                psnr_y,
-                dy.max_abs_diff,
-                du.match_pct(),
-                psnr_u,
-                dv.match_pct(),
-                psnr_v,
-            );
-            agg_y.merge(dy);
-            agg_u.merge(du);
-            agg_v.merge(dv);
-        }
+            dy.match_pct(),
+            psnr_y,
+            dy.max_abs_diff,
+            du.match_pct(),
+            psnr_u,
+            dv.match_pct(),
+            psnr_v,
+        );
+        agg_y.merge(dy);
+        agg_u.merge(du);
+        agg_v.merge(dv);
     }
 
     eprintln!(
         "[{:?}] {}: decoded {} of {} frames; aggregate Y PSNR {:.2} dB ({:.2}% match), \
-         U PSNR {:.2} dB ({:.2}% match), V PSNR {:.2} dB ({:.2}% match), {} errors",
+         U PSNR {:.2} dB ({:.2}% match), V PSNR {:.2} dB ({:.2}% match)",
         case.tier,
         case.name,
-        decoded_frames,
+        outcomes.len(),
         case.n_frames,
         agg_y.psnr_db(),
         agg_y.match_pct(),
@@ -407,18 +295,10 @@ fn evaluate(case: &CorpusCase) {
         agg_u.match_pct(),
         agg_v.psnr_db(),
         agg_v.match_pct(),
-        errors.len(),
     );
 
     match case.tier {
         Tier::BitExact => {
-            assert!(
-                errors.is_empty(),
-                "{}: {} frame errors prevented bit-exact comparison: {:?}",
-                case.name,
-                errors.len(),
-                errors
-            );
             let total = agg_y.total_pixels + agg_u.total_pixels + agg_v.total_pixels;
             let exact = agg_y.exact_pixels + agg_u.exact_pixels + agg_v.exact_pixels;
             assert_eq!(
@@ -427,8 +307,15 @@ fn evaluate(case: &CorpusCase) {
                 case.name, agg_y.max_abs_diff, agg_u.max_abs_diff, agg_v.max_abs_diff
             );
         }
-        Tier::ReportOnly => {
-            // Don't fail. The eprintln! is the human-readable diagnostic.
+        Tier::MinPsnr { y, uv } => {
+            for (name, plane, floor) in [("Y", agg_y, y), ("U", agg_u, uv), ("V", agg_v, uv)] {
+                assert!(
+                    plane.psnr_db() >= floor,
+                    "{}: {name} PSNR {:.2} dB below {floor} dB",
+                    case.name,
+                    plane.psnr_db()
+                );
+            }
         }
     }
 }
@@ -436,181 +323,184 @@ fn evaluate(case: &CorpusCase) {
 // ---------------------------------------------------------------------------
 // Per-fixture tests
 // ---------------------------------------------------------------------------
-//
-// Round 31 ships these as ReportOnly. The expected per-fixture outcome
-// is "decoder errors out at the first AC block" because the static
-// G4/G5 selection wired today doesn't agree with the runtime selector
-// path on most fixtures. spec/13 §6 lists the fix as future-cleanroom
-// work; until then this matrix tracks the current decoder's behaviour
-// as a baseline for the next round.
-//
-// The known FFmpeg-encoder caveat applies: per
-// project_msmpeg4_ffmpeg_fixture_bug.md the testsrc 176×144 DIV3
-// fixtures may also be non-standard, so even after fixing the
-// selector binding, the smallest fixtures may need to be re-encoded
-// with a real Microsoft encoder to be meaningful BitExact targets.
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_tiny_i_only_176x144() {
     evaluate(&CorpusCase {
         name: "tiny-i-only-176x144",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_i_frame_then_p_frame_176x144() {
     evaluate(&CorpusCase {
         name: "i-frame-then-p-frame-176x144",
         width: 176,
         height: 144,
         n_frames: 2,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 68.0, uv: 50.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_i_only_352x288_cif() {
     evaluate(&CorpusCase {
         name: "i-only-352x288-cif",
         width: 352,
         height: 288,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 72.0, uv: 50.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_qscale_low_352x288() {
     evaluate(&CorpusCase {
         name: "qscale-low-352x288",
         width: 352,
         height: 288,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 65.0, uv: 62.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_qscale_high_352x288() {
     evaluate(&CorpusCase {
         name: "qscale-high-352x288",
         width: 352,
         height: 288,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        // High quantization still diverges substantially (Y/U/V 27.61/30.00/30.78 dB).
+        tier: Tier::MinPsnr { y: 25.0, uv: 27.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_intra_pred_active_352x288() {
     evaluate(&CorpusCase {
         name: "intra-pred-active-352x288",
         width: 352,
         height: 288,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 66.0, uv: 65.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_gop_30_352x288() {
     evaluate(&CorpusCase {
         name: "gop-30-352x288",
         width: 352,
         height: 288,
         n_frames: 6,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 72.0, uv: 50.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_motion_pan_352x288() {
     evaluate(&CorpusCase {
         name: "motion-pan-352x288",
         width: 352,
         height: 288,
         n_frames: 4,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 50.0, uv: 54.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_with_skip_mbs_352x288() {
     evaluate(&CorpusCase {
         name: "with-skip-mbs-352x288",
         width: 352,
         height: 288,
         n_frames: 5,
-        tier: Tier::ReportOnly,
+        tier: Tier::MinPsnr { y: 73.0, uv: 64.0 },
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_div3() {
     evaluate(&CorpusCase {
         name: "fourcc-DIV3",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_div4() {
     evaluate(&CorpusCase {
         name: "fourcc-DIV4",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_dvx3() {
     evaluate(&CorpusCase {
         name: "fourcc-DVX3",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_ap41() {
     evaluate(&CorpusCase {
         name: "fourcc-AP41",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_mp43() {
     evaluate(&CorpusCase {
         name: "fourcc-MP43",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn corpus_fourcc_col1() {
     evaluate(&CorpusCase {
         name: "fourcc-COL1",
         width: 176,
         height: 144,
         n_frames: 1,
-        tier: Tier::ReportOnly,
+        tier: Tier::BitExact,
     });
 }
