@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.12](https://github.com/OxideAV/oxideav-msmpeg4/compare/v0.0.11...v0.0.12) - 2026-12-13
+
+### Other
+
+- Require staged inputs for supplementary corpus comparisons
+- Validate every MSMPEG4 fixture against bit-exact or measured PSNR thresholds
+- Repair rustdoc links and mark literal notation as code
+- API hygiene: non_exhaustive Classification / Picture / AcSelection / PartialDecode, hide internal helpers
+
 ### Changed
 
 - API hygiene: `Classification`, `picture::Picture`, `picture::AcSelection` and `picture::PartialDecode` are now `#[non_exhaustive]`. `encoder::I_BUDGET_WEIGHT`, `encoder::RC_MAX_TRIALS`, `picture::predict_cbp_bit` and `picture::slice_rows_for` are now `#[doc(hidden)]` (internal rate-control and decode helpers). `PictureDims` (a plain width × height value) and `MsV1V2Version` (exactly v1 / v2) stay exhaustive.
