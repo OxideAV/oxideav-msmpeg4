@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test header_conformance -- --ignored`.
+//!
 //! Black-box conformance of the v3 picture-header parser against the
 //! `docs/video/msmpeg4-fixtures/` corpus.
 //!
@@ -47,15 +49,19 @@ fn all_video_chunks(avi: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
-fn fixture_first_chunk(name: &str) -> Option<Vec<u8>> {
+fn fixture_first_chunk(name: &str) -> Vec<u8> {
     let p = PathBuf::from("../../docs/video/msmpeg4-fixtures")
         .join(name)
         .join("input.avi");
-    let data = std::fs::read(&p).ok()?;
-    all_video_chunks(&data).into_iter().next()
+    let data = std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    all_video_chunks(&data)
+        .into_iter()
+        .next()
+        .expect("missing video chunk")
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/msmpeg4-fixtures checkout"]
 fn v3_iframe_header_type_and_pquant_match_ground_truth() {
     // (fixture, expected picture_type, expected PQUANT) — from each
     // fixture's `notes.md` frame-0 trace-summary row.
@@ -74,14 +80,8 @@ fn v3_iframe_header_type_and_pquant_match_ground_truth() {
         ("with-skip-mbs-352x288", PictureType::I, 16),
     ];
 
-    let mut checked = 0usize;
     for (name, want_type, want_q) in cases {
-        let Some(chunk) = fixture_first_chunk(name) else {
-            // Corpus submodule not checked out — skip silently, mirroring
-            // the report-only stance of `docs_corpus.rs`.
-            eprintln!("[skip] fixture {name} unavailable");
-            continue;
-        };
+        let chunk = fixture_first_chunk(name);
         let mut br = oxideav_core::bits::BitReader::new(&chunk);
         let hdr = MsV3PictureHeader::parse(&mut br)
             .unwrap_or_else(|e| panic!("fixture {name}: header parse failed: {e}"));
@@ -90,11 +90,5 @@ fn v3_iframe_header_type_and_pquant_match_ground_truth() {
             "fixture {name}: picture_type mismatch"
         );
         assert_eq!(hdr.quant, *want_q, "fixture {name}: PQUANT mismatch");
-        checked += 1;
     }
-
-    // At least the always-present fourcc-* set (byte-identical elementary
-    // streams) must have been reachable when the corpus is present; if the
-    // whole corpus is absent, `checked == 0` is tolerated (submodule gate).
-    eprintln!("[header_conformance] checked {checked} fixture headers");
 }
