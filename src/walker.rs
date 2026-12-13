@@ -107,7 +107,7 @@ struct SubTable {
 /// records and the alphabet's `max_bl`.  Decode with [`Walker::decode`]
 /// against a [`BitReader`].
 ///
-/// Internally the walker holds a flat pool of [`SubTable`]s.  Sub-table
+/// Internally the walker holds a flat pool of `SubTable`s.  Sub-table
 /// 0 is always tier 0 (peek width 10).  Sub-tables for tier 1 and tier
 /// 2 are appended on demand — one per unique upstream prefix that needs
 /// refill, exactly as helper B builds them in the binary

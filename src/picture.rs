@@ -49,17 +49,17 @@
 //!      (alternate) MV VLC variants now decode end-to-end — the
 //!      alternate source at VMA `0x1c25a0b8` was re-extracted at full
 //!      size in Extractor 07 (spec/16 §1, `tables/region_0594b8_mvvlc.csv`).
-//!   2. Per-MB loop — [`decode_pframe_mb`] reads the 1-bit skip flag,
+//!   2. Per-MB loop — `decode_pframe_mb` reads the 1-bit skip flag,
 //!      then the 128-entry joint MCBPCY (shared with I-frames), then
 //!      the 1-bit `ac_pred` flag.
 //!   3. If the MCBPCY index falls in the **low** half (`idx < 64`,
 //!      patent Table 1 I-type entries — audit/02 §1.4) the MB is
 //!      intra-in-P and reuses the intra pipeline via
-//!      [`decode_intra_mb_with_header`].
+//!      `decode_intra_mb_with_header`.
 //!   4. Otherwise (`idx >= 64`, P-type) it is inter:
 //!      [`crate::mv::decode_mv`] consumes the
 //!      joint (MVDx, MVDy) VLC + byte-LUT lookup + ESC tail and
-//!      returns a half-pel MV in `[-63, +63]`; [`apply_mc_to_mb`]
+//!      returns a half-pel MV in `[-63, +63]`; `apply_mc_to_mb`
 //!      copies the 16×16 luma + two 8×8 chroma blocks from the
 //!      reference with bilinear half-pel averaging.
 //!   5. Inter residual is **zero** in this round — the inter AC VLC
@@ -203,9 +203,9 @@ pub enum AcSelection {
     /// `hdr.ac_luma_sel` ∈ {0,1,2} → {G3, G1, G5} (luma) and
     /// `hdr.ac_chroma_sel` ∈ {0,1,2} → {G2, G0, G4} (chroma) per
     /// spec/14 §3.1. The dispatch routes through the named
-    /// [`AcVlcTable::v3_intra_g0`] / [`v3_intra_g1`] /
-    /// [`v3_intra_g2`] / [`v3_intra_g3`] / [`v3_intra_g5`] /
-    /// [`g4_inter`] constructors. As of round 234 all six families
+    /// [`AcVlcTable::v3_intra_g0`] / `v3_intra_g1` /
+    /// `v3_intra_g2` / `v3_intra_g3` / `v3_intra_g5` /
+    /// `g4_inter` constructors. As of round 234 all six families
     /// carry their real packed-Huffman primary VLC — the four
     /// extended-alphabet sources at file offsets `0x57a30 / 0x57f80
     /// / 0x58558 / 0x58a08` (spec/11 §5 row 1-4) are wired through
@@ -1209,7 +1209,7 @@ pub enum MsV1V2Version {
 ///      The v1 P-frame UMV flag is consumed as framing but not
 ///      branched on — per spec/07 §3.4 the v<4 MV decoder body does
 ///      not branch on it.
-///   2. **I-frames** ([`decode_iframe_v1v2`]): every MB is intra. The
+///   2. **I-frames** (`decode_iframe_v1v2`): every MB is intra. The
 ///      MB header is the v1/v2 MCBPCY (separate MCBPC + CBPY VLCs,
 ///      spec/07 §1-§2); each of the 6 blocks decodes through the shared
 ///      spatial DC predictor + the v1/v2 size-category DC differential

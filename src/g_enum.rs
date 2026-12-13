@@ -16,7 +16,7 @@
 //! is the ESC sentinel).
 //!
 //! These tables expose the same `(idx → (run, level, last))` mapping
-//! that [`crate::g_descriptor::g4_decode`] / [`g5_decode`] expose for
+//! that [`crate::g_descriptor::g4_decode`] / `g5_decode` expose for
 //! the H.263-baseline pair, but for the extended G0..G3 alphabets:
 //!
 //! | G  | count_A | count_B | live slot | selected when |

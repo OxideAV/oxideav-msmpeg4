@@ -11,7 +11,7 @@
 //! decodes its own bytes through [`crate::picture::decode_picture`],
 //! so encoder and decoder prediction state can never drift.
 //!
-//! Recognised [`CodecOptions`] keys (all optional):
+//! Recognised [`CodecOptions`](oxideav_core::CodecOptions) keys (all optional):
 //!
 //! | key               | meaning                          | default |
 //! |-------------------|----------------------------------|---------|

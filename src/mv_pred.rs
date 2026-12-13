@@ -532,11 +532,12 @@ impl NeighbourDirection {
 /// [`BlockCandidates`] for a current-block predict, the caller picks
 /// the neighbour's bordering MV via
 ///
-/// ```ignore
+/// ```
+/// use oxideav_msmpeg4::mv::Mv;
 /// use oxideav_msmpeg4::mv_pred::{bordering_block_of_neighbour, Block,
 ///     NeighbourDirection};
 ///
-/// let left_neighbour_mvs: [Mv; 4] = …; // from previous MB decode
+/// let left_neighbour_mvs = [Mv::default(); 4]; // from previous MB decode
 /// let cell = bordering_block_of_neighbour(Block::TopLeft, NeighbourDirection::Left)
 ///     .expect("TL/Left always borders one of left-MB's blocks");
 /// let left_candidate: Mv = left_neighbour_mvs[cell.spec_index() as usize - 1];
@@ -710,7 +711,7 @@ impl NeighbourMvKind {
 /// - If the neighbour was skip / out-of-picture, store
 ///   [`NeighbourMvKind::Absent`].
 /// - If the neighbour was 1-MV-coded, store
-///   [`NeighbourMvKind::OneMv(mv)`].
+///   `NeighbourMvKind::OneMv(mv)`.
 /// - If the neighbour was 4-MV-coded, store
 ///   [`NeighbourMvKind::FourMv([mv1, mv2, mv3, mv4])`].
 ///
@@ -1052,7 +1053,7 @@ impl Default for Macroblock4MvDecoderNeighbours {
 ///   are treated as "no contribution" by the neighbour-lookup path —
 ///   the H.263 convention threaded through `picture::decode_pframe_mb`)
 ///   and for grid positions whose MB has not yet been decoded.
-/// - [`MvGridCell::OneMv(mv)`] for the 1-MV-per-MB case (always for
+/// - `MvGridCell::OneMv(mv)` for the 1-MV-per-MB case (always for
 ///   `short_video_header == '1'` and for 1-MV-coded MBs in 4-MV-enabled
 ///   pictures).
 /// - [`MvGridCell::FourMv([mv1, mv2, mv3, mv4])`] for 4-MV-coded MBs,

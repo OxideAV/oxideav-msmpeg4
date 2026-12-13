@@ -78,7 +78,7 @@ pub enum Symbol {
     /// symbol itself.
     RunLevel { last: bool, run: u8, level: u16 },
     /// The escape code — caller must continue with the escape-body
-    /// reader. See [`decode_escape_body`].
+    /// reader. See `decode_escape_body`.
     Escape,
 }
 
@@ -90,7 +90,7 @@ pub enum Symbol {
 ///
 /// The optional `lmax` / `rmax` tables drive the v3 intra escape body
 /// (tier bodies traced at `0x1c216e7b` / `0x1c216f02` / `0x1c216f5f`,
-/// spec/04 §2.3). When both are present, [`decode_escape_body`] reads
+/// spec/04 §2.3). When both are present, `decode_escape_body` reads
 /// **one selector bit** after the ESC marker and dispatches to the
 /// level-extension or run-extension tier (round 420 — see that
 /// function for the evidence). A `None` `lmax` / `rmax` collapses the
@@ -107,7 +107,7 @@ pub struct AcVlcTable {
     /// Width of the `level` field in escape mode 2 (= 8 bits signed
     /// for MPEG-4 Part 2; MS-MPEG4v3 uses the same width).
     pub esc_level_bits: u8,
-    /// LMAX[last_idx][run] — max `|level|` over all primary alphabet
+    /// `LMAX[last_idx][run]` — max `|level|` over all primary alphabet
     /// symbols with the given `(last, run)` pair. `last_idx = 0` for
     /// last=0, `last_idx = 1` for last=1. The tier-1 escape decodes a
     /// `level_base` from a re-VLC and emits
@@ -115,7 +115,7 @@ pub struct AcVlcTable {
     /// `None` disables the tier-1 walk (inter kernel uses verbatim
     /// only).
     pub lmax: Option<&'static LevelLimitTable>,
-    /// RMAX[last_idx][level] — max `run` over all primary alphabet
+    /// `RMAX[last_idx][level]` — max `run` over all primary alphabet
     /// symbols with the given `(last, |level|)` pair; equals the
     /// binary's own run-extension arrays (descriptor `+0x14` / `+0x18`,
     /// pinned by `esc_ext_arrays_match_derived_lmax_rmax_all_g`). The
@@ -1138,7 +1138,7 @@ fn escape_entry(table: &AcVlcTable) -> Option<&'static VlcEntry<Symbol>> {
 
 /// Encode one `(last, run, level)` token — the bit-level inverse of
 /// [`decode_token`]. Tier preference follows the spec/17 §3 escape
-/// ladder (see [`decode_escape_body`]), emitting only the arms the
+/// ladder (see `decode_escape_body`), emitting only the arms the
 /// Microsoft encoder itself exercises:
 ///
 /// 1. **Primary**: the triple has its own codeword → codeword + AC
@@ -1346,7 +1346,7 @@ pub fn encode_inter_ac(bw: &mut BitWriter, levels: &[i32; 64], table: &AcVlcTabl
 /// (the partition that distinguishes sub-A `last=0` from sub-B
 /// `last=1`). The `Symbol::RunLevel { last, .. }` returned by
 /// [`decode_token`] already carries this flag because
-/// [`crate::ac::build_g_primary`] derives it from the partition test
+/// `crate::ac::build_g_primary` derives it from the partition test
 /// when wrapping each `g_descriptor::G{4,5}_decode` symbol.
 ///
 /// The kernel returns `-100` (its hard-error sentinel) on
@@ -1474,11 +1474,11 @@ pub fn decode_intra_block(
 ///    (§2.4 / §2.6). The caller therefore does not pass a `Scan`.
 /// 3. **The ESC body is a single tier** — the inter G4 table
 ///    ([`AcVlcTable::g4_inter`]) carries `lmax`/`rmax = None`, so
-///    [`decode_escape_body`] collapses straight to the verbatim
+///    `decode_escape_body` collapses straight to the verbatim
 ///    `1 + 6 + 8`-bit FLC triple (spec/04 §1.3 step 10).
 ///
 /// Termination is identical to the intra walker: the sub-class-B flag
-/// (`tok.last`, derived by [`build_g_primary`] from the `idx > count_B`
+/// (`tok.last`, derived by `build_g_primary` from the `idx > count_B`
 /// partition test) ends the block, and a running scan position that
 /// reaches 64 without a `last` is the kernel's `-100` hard error
 /// (spec/04 §1.7, label `1c215e61`).

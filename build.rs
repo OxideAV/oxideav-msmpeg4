@@ -2344,7 +2344,7 @@ fn emit_packed_huffman_primary(
          /// `(idx -> (last, run, level))` map (spec/04 §1.3 step 3 / spec/99 §5).\n\
          /// Symbol 102 is ESC; the canonical-Huffman builder still emits it as\n\
          /// a regular leaf (the bit_length is non-zero) and the consumer maps\n\
-         /// the decoded idx == 102 to the escape body via [`g_descriptor::g{label_lc_digit}_decode`].\n\
+         /// the decoded idx == 102 to the escape body via [`crate::g_descriptor::g{label_lc_digit}_decode`].\n\
          pub const {label}_PRIMARY_RAW: &[(u32, u32)] = &[",
         label = label,
         label_lc_digit = label_lc.trim_start_matches('g'),
@@ -2477,7 +2477,7 @@ fn emit_packed_huffman_g_extended(
          /// `(idx -> (last, run, level))` map (spec/04 §1.3 step 3 / spec/09).\n\
          /// Symbol {esc_index} is ESC; the canonical-Huffman builder emits it as\n\
          /// a regular leaf and the consumer maps the decoded idx == {esc_index} to the\n\
-         /// escape body via [`g_enum::g{label_lc_digit}_decode`].\n\
+         /// escape body via [`crate::g_enum::g{label_lc_digit}_decode`].\n\
          pub const {label}_PRIMARY_RAW: &[(u32, u32)] = &[",
         4 + count * 8,
         count = count,

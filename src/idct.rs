@@ -39,7 +39,7 @@
 //!
 //! [`fdct8x8`] / [`idct8x8`] are the float orthonormal DCT-II pair
 //!
-//!   x[n] = 0.5 * Σ_k C_k * X[k] * cos((2n+1) k π / 16)
+//!   `x[n]` = 0.5 * Σ_k C_k * `X[k]` * cos((2n+1) k π / 16)
 //!
 //! with `C_0 = 1/√2`, `C_{>0} = 1`. The encoder only needs the forward
 //! transform (its reconstruction goes through the production decoder,
@@ -243,7 +243,7 @@ pub fn idct8x8(block: &mut [f32; 64]) {
 /// basis `t[k][n] = 0.5 · C_k · cos((2n+1) k π / 16)` the forward pair
 /// is
 ///
-///   X[k] = Σ_n t[k][n] · x[n]
+///   `X[k]` = Σ_n `t[k][n]` · `x[n]`
 ///
 /// applied first row-wise then column-wise (same separable ordering as
 /// the inverse). `fdct8x8` followed by [`idct8x8`] reproduces the

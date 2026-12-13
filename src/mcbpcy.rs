@@ -459,7 +459,7 @@ pub fn decode_cbpy_no_wrap(br: &mut BitReader<'_>) -> Result<u8> {
 /// Sequence (matching spec/07 §1.1-§1.4, decoder body at
 /// `0x1c2171c7..0x1c217287`):
 ///
-///   1. Read 1-bit skip flag. If set, return [`V1V2McbpcyDecode::skip_mb`].
+///   1. Read 1-bit skip flag. If set, return `V1V2McbpcyDecode::skip_mb`.
 ///   2. Decode MCBPC (≤9-bit canonical Huffman, table at VMA
 ///      `0x1c253d40`). Result must be in `[0, 20]`; otherwise error.
 ///   3. Decode CBPY (≤6-bit canonical Huffman, shared table at VMA

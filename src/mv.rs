@@ -54,7 +54,7 @@
 //! exposed as
 //! [`MVDX_V3_ALT_BYTES`](crate::tables_data::MVDX_V3_ALT_BYTES) /
 //! [`MVDY_V3_ALT_BYTES`](crate::tables_data::MVDY_V3_ALT_BYTES) and feed
-//! the shared [`decode_mv_variant`] body. Streams that use the alternate
+//! the shared `decode_mv_variant` body. Streams that use the alternate
 //! table include div3.avi frames 37/38/40 and div4.avi frames 1/16 per
 //! `memory/project_msmpeg4_runtime_binding_clues.md` §2.1.
 
@@ -546,7 +546,7 @@ fn raw_v1v2_component(mv: i8, pred: i8) -> Option<u8> {
 }
 
 /// True when the v1/v2 per-component coding can reconstruct `mv` from
-/// the predictor component `pred` (see [`raw_v1v2_component`]).
+/// the predictor component `pred` (see `raw_v1v2_component`).
 pub fn mv_v1v2_component_reachable(mv: i8, pred: i8) -> bool {
     raw_v1v2_component(mv, pred).is_some()
 }

@@ -34,7 +34,7 @@
 //!   ([`chroma_mv_from_luma`]). For an INTER4V
 //!   MB the chroma MV is the four luma MVs summed, divided by `2*K = 8`,
 //!   and modified to the nearest half-sample position via Table 7-12
-//!   ([`chroma_mv_from_four_luma`] / [`eighth_to_half_component`]).
+//!   ([`chroma_mv_from_four_luma`] / `eighth_to_half_component`).
 //!
 //! # Out-of-bounds handling
 //!
@@ -194,7 +194,7 @@ fn eighth_to_half_component(sum_half: i32) -> i32 {
 /// half-pel MVs of an INTER4V (MB-type 2) macroblock, per MPEG-4
 /// §7.6.3.4: sum the four luminance MVs, divide by `2*K = 8`, and modify
 /// toward the nearest half-sample position (Table 7-12). See
-/// [`eighth_to_half_component`] for the exact arithmetic and source.
+/// `eighth_to_half_component` for the exact arithmetic and source.
 pub fn chroma_mv_from_four_luma(block_mvs_half: [(i32, i32); 4]) -> (i32, i32) {
     let sum_x: i32 = block_mvs_half.iter().map(|&(x, _)| x).sum();
     let sum_y: i32 = block_mvs_half.iter().map(|&(_, y)| y).sum();
