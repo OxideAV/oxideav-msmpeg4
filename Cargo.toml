@@ -29,7 +29,7 @@ include = [
 ]
 
 [dependencies]
-oxideav-core = "0.1"
+oxideav-core = "0.3"
 
 [dev-dependencies]
 # `ureq` powers the URL-backed `microsoft_fixtures` integration test
